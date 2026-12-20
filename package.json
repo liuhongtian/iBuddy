@@ -1,0 +1,1 @@
+{"name":"ibuddy","private":true,"type":"module","scripts":{"start":"node desktop/server.mjs","demo":"node desktop/server.mjs --demo","test":"node --test","setup":"node integrations/setup.mjs"},"dependencies":{"serialport":"^13.0.0"}}

@@ -1,0 +1,91 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempSync,readFileSync,writeFileSync,mkdirSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {execFileSync} from 'node:child_process'
+import {Office} from '../desktop/office.mjs'
+import {encode} from '../desktop/usb.mjs'
+import {normalize} from '../integrations/hook.mjs'
+import pi from '../integrations/ibuddy.ts'
+import {iBuddy} from '../integrations/ibuddy.js'
+test('same-agent sessions, pages, alerts, selection, expiration',()=>{
+ const o=new Office()
+ for(let i=0;i<8;i++)o.event({agent:'codex',id:String(i),state:'code'})
+ o.key('left')
+ assert.equal(o.view().index,7)
+ o.key('detail')
+ assert.ok(o.detail)
+ o.event({agent:'codex',id:'1',state:'wait'})
+ assert.equal(o.view().index,1)
+ assert.equal(o.alert,2)
+ assert.equal(o.detail,false)
+ o.key('mute')
+ o.event({agent:'codex',id:'2',state:'done'})
+ assert.equal(o.alert,0)
+ assert.equal(o.view().rows[0].state,'code')
+ assert.equal(o.view(Date.now()+1900000).rows.length,7)
+ assert.equal(o.view(Date.now()+1900000).rows[0].state,'lost')
+ assert.equal(o.view(Date.now()+2900000).rows.length,0)
+})
+test('wire checksum, dimensions, motion',()=>{
+ const o=new Office()
+ o.event({agent:'pi',id:'a',state:'code'})
+ const a=encode(o.view(),2,0)
+ assert.equal(a.length,19267)
+ assert.equal(a[0],255)
+ assert.equal(a[1],2)
+ assert.equal(a.at(-1),a.subarray(1,-1).reduce((s,b)=>s+b,0)%256)
+ assert.ok(a.subarray(66,-1).every(v=>v<32))
+ assert.notDeepEqual(a,encode(o.view(),2,200))
+})
+test('hooks discard sensitive fields and use session identity',()=>{
+ for(const agent of ['codex','cursor','workbuddy']){
+ const p={session_id:'s1',conversation_id:'c1',tool_name:'apply_patch',prompt:'secret',cwd:'C:/private/demo'}
+ const data=normalize(agent,'preToolUse',p)
+ assert.equal(data.state,'code')
+ assert.equal(data.project,'demo')
+ assert.ok(!JSON.stringify(data).includes('secret'))
+ assert.equal(normalize(agent,'Stop',p).id,data.id)
+ }
+})
+test('Pi and OpenCode events',async t=>{
+ const seen=[]
+ t.mock.method(globalThis,'fetch',async(_,req)=>{seen.push(JSON.parse(req.body))})
+ const handlers={}
+ pi({on:(k,f)=>handlers[k]=f})
+ for(const k of ['agent_start','ui_prompt_start','agent_end','session_shutdown'])await handlers[k]({},{sessionManager:{getSessionId:()=>'1'}})
+ const plugin=await iBuddy({directory:'C:/office'})
+ for(const type of ['session.status','permission.asked','permission.replied','session.idle'])await plugin.event({event:{type,properties:{sessionID:'2'}}})
+ assert.deepEqual(seen.map(s=>s.state),['run','wait','done','close','run','wait','run','done'])
+})
+test('reversible, idempotent install beside existing hooks',()=>{
+ const home=mkdtempSync(join(tmpdir(),'ibuddy-'))
+ try{
+ mkdirSync(join(home,'.codex'))
+ const config=join(home,'.codex/hooks.json')
+ const original={hooks:{Stop:[{hooks:[{command:'original'}]}]}}
+ writeFileSync(config,JSON.stringify(original))
+ const setup=(...args)=>execFileSync(process.execPath,['integrations/setup.mjs',...args],{env:{...process.env,IBUDDY_HOME:home}})
+ setup();setup()
+ assert.equal(JSON.parse(readFileSync(config)).hooks.Stop.length,2)
+ setup('--remove')
+ assert.deepEqual(JSON.parse(readFileSync(config)),original)
+ }finally{rmSync(home,{recursive:true,force:true})}
+})
+
+test('coffee office, untextured wall, black bars and labels, cream keys, LCD byte order',()=>{
+ const frame=encode({rows:[{agent:'pi',state:'run',num:1},{agent:'cursor',state:'idle',num:2}],index:0},0,1000)
+ const color=(x,y)=>frame.readUInt16BE(2+2*frame[66+160*y+x])
+ for(let x=0;x<160;x++){
+   assert.equal(color(x,0),0)
+   assert.equal(color(x,13),0xd5f4)
+   for(let y=107;y<120;y++)assert.ok([0,0xffbc].includes(color(x,y)))
+ }
+ assert.equal(color(6,111),0xffbc)
+ assert.equal(color(4,44),0xfe8c)
+ assert.equal(color(5,45),0)
+ assert.equal(color(57,44),0)
+ assert.equal(color(133,38),0xac0b)
+ assert.equal(color(116,41),0x7aa7)
+})

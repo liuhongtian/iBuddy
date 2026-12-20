@@ -1,0 +1,35 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>iBuddy · 像素办公室</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#303351,#10101e 80%);color:#fff3d6;font:15px system-ui;min-height:100vh;display:grid;place-items:center}
+main{width:min(94vw,714px);padding:24px 0}header,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}h1{font:bold 26px monospace;color:#87ffe1}small{font:14px system-ui;color:#b8c7db}
+canvas{width:100%;image-rendering:pixelated;display:block;border:10px solid #080914;border-radius:13px;box-shadow:0 0 0 1px #54557b,0 18px 46px #0005}
+button{background:#38385b;color:#fff3d6;border:1px solid #54557b;border-radius:7px;padding:9px 13px;cursor:pointer}button:hover{background:#54557b}nav{margin:22px 0}footer{color:#b8c7db}strong{color:#ffd36e}
+</style>
+<main><header><h1>iBuddy <small>像素办公室</small></h1><a id="settings" style="color:#ffd166" href="/network">设备与电脑</a><span id="usb"></span></header>
+<canvas width="160" height="120"></canvas>
+<nav><button data-k="left">← 上一个</button><button data-k="right">下一个 →</button><button data-k="home">A 总览</button><button data-k="detail">B 详情</button><button data-k="mute">C 静音</button></nav>
+<footer><strong id="info"></strong><span id="count"></span></footer></main>
+<script type="module">
+import {draw,palette} from './art.mjs'
+const ctx=document.querySelector('canvas').getContext('2d')
+const rgb=palette.map(s=>s.match(/../g).map(x=>parseInt(x,16)))
+const frame=ctx.createImageData(160,120)
+async function update(){
+ try{
+ const view=await (await fetch('/view')).json()
+ const r=view.rows[view.index]
+ document.querySelector('#settings').hidden=view.demo
+ document.querySelector('#usb').textContent=(view.demo?'演示 · ':'实时 · ')+(view.device||'USB 未连接')
+ document.querySelector('#info').textContent=r?[r.host,r.agent+' #'+r.num,r.project,({idle:'休息',wait:'等待确认',code:'编程',test:'测试',run:'工作中',done:'本轮结束',error:'出错',lost:'状态未知'})[r.state]].filter(Boolean).join(' · '):'等待智能体上报事件'
+ document.querySelector('#count').textContent=view.rows.length+' 个会话'
+ draw(view).forEach((c,i)=>{frame.data.set(rgb[c],4*i);frame.data[4*i+3]=255})
+ ctx.putImageData(frame,0,0)
+ }catch{document.querySelector('#usb').textContent='服务已断开'}
+ setTimeout(update,200)
+}
+function send(key){if(key)fetch('/key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key})})}
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>send(b.dataset.k))
+onkeydown=e=>{if(e.target.tagName==='A')return;const k=({ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',a:'home',b:'detail',c:'mute',Enter:'detail'})[e.key];if(k){e.preventDefault();send(k)}}
+update()
+</script></html>

@@ -1,0 +1,103 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>iBuddy · 设备与电脑</title>
+<style>
+*{box-sizing:border-box}body{background:#15121a;color:#fff5e1;font:15px/1.6 system-ui;margin:0}
+main{max-width:800px;padding:24px;margin:auto}header,.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+h1{font:700 26px monospace;color:#87ffe1}a{color:#ffd166}h2{font-size:17px;margin:0 0 10px}
+section{margin:16px 0;background:#27232b;border:1px solid #49404a;border-radius:14px;padding:20px}
+p,small{color:#d6bfa5}input,select,button{font:inherit;background:#16131a;border:1px solid #655666;color:inherit;padding:9px;border-radius:7px;max-width:100%}
+input,select{display:block;width:100%;margin:4px 0 13px}label{display:block}button{cursor:pointer;background:#403541;margin:4px 4px 4px 0}
+button.primary{background:#ffd166;color:#201720;font-weight:600}button:hover{border-color:#fff5e1}button:disabled{opacity:.45;cursor:default}
+#status{color:#87ffe1}#message{background:#15121a;position:sticky;bottom:0;color:#ffd166;padding:12px 0}
+#inviteCode{letter-spacing:1px;color:#87ffe1} [hidden]{display:none!important}
+</style>
+<main>
+<header><h1>iBuddy / 设备与电脑</h1><a href="/">返回办公室</a></header>
+<div id="status">正在连接…</div>
+<section><h2>01　这台电脑</h2>
+<label>工作模式<select id="role"><option value="off">仅本机 · USB</option><option value="hub">主电脑 · 汇总所有会话并连接 Wio</option><option value="peer">其他电脑 · 发送本机会话</option></select></label>
+<label>本机简称（英文或数字，最多 12 位）<input id="name" maxlength="12"></label>
+<div id="hub"><label>主电脑的局域网接口<select id="ip"></select></label><small>只选受信任的物理网卡。接收同一 /24 网段的连接，防火墙需允许 TCP 17323 和 UDP 17324。</small></div>
+<div id="peer"><label>主电脑地址<input id="host" placeholder="留空自动发现，或填写主电脑 IPv4 地址"></label>
+<label>配对码<input id="token" type="password" autocomplete="off" placeholder="在主电脑上为此电脑生成"></label></div>
+<button class="primary" id="apply">应用模式</button>
+</section>
+<section id="members"><h2>02　其他电脑</h2><div id="list"></div>
+<p>每台电脑使用独立配对码。把项目复制到那台电脑，安装并启动 iBuddy，在这里选择“其他电脑”。</p>
+<label>新电脑简称<input id="alias" maxlength="12" placeholder="例如 LAPTOP"></label>
+<button id="invite">生成配对码</button>
+<div id="inviteBox" hidden><small>配对码仅显示这一次。它可持续使用，直到撤销。请通过可信渠道传到对应电脑。</small><input id="inviteCode" readonly><button id="hide">隐藏配对码</button></div>
+</section>
+<section id="wio"><h2>03　Wio Terminal</h2>
+<p id="board"></p>
+<label>显示连接<select id="mode"><option value="0">自动 · 优先 USB</option><option value="1">仅 USB</option><option value="2">仅 Wi-Fi · 可保留 USB 供电并测试</option></select></label>
+<button id="switch">只切换连接方式</button>
+<button id="test">测试自动切换 · 25 秒</button>
+<button id="probe">读取无线芯片版本</button>
+<details open><summary>通过 USB 写入 Wi-Fi 设置</summary>
+<p>使用与主电脑互通的 WPA2 个人网络。密码仅经本机服务和 USB 写入设备，设备闪存保存明文配置。避免在不受信任的设备上输入。</p>
+<label>Wi-Fi 名称<input id="ssid" maxlength="31" autocomplete="off" placeholder="最多 31 字节，区分大小写"></label>
+<label>Wi-Fi 密码<input id="password" type="password" maxlength="63" autocomplete="new-password" placeholder="8 至 63 个可打印 ASCII 字符"></label>
+<label>主电脑 IPv4 地址<input id="target" placeholder="留空自动发现"></label>
+<button class="primary" id="save">保存到 Wio</button><button id="clear">清除设备配网</button>
+</details>
+<p>首次测试可选“仅 Wi-Fi”，等顶部显示 Wi-Fi 和回执数增加后，再切回自动。使用自动模式时 USB 优先，接充电器后才启用无线。</p>
+</section>
+<div id="message" role="status"></div>
+</main>
+<script type="module">
+const $=id=>document.getElementById(id)
+let first=true,working=false,lastList='',active=''
+function mode(){for(const id of ['hub','peer'])$(id).hidden=$('role').value!==id}
+$('role').onchange=mode
+async function refresh(){
+ const s=await (await fetch('/settings')).json()
+ $('status').textContent=({hub:'主电脑 '+s.ip,peer:s.connected?'已连接主电脑':'正在寻找主电脑',off:'仅本机'})[s.role]+' · '+(s.device||'等待显示设备')+' · '+s.acks+' 帧回执'+(s.error?' · '+s.error:'')+(s.testing?' · 恢复 USB 倒计时 '+s.testing+' 秒':'')
+ if(first){
+   for(const {nic,ip} of s.addresses)$('ip').add(new Option(nic+'  '+ip,ip,false,ip===s.ip))
+   $('name').value=s.name
+   $('role').value=s.peerOnly&&s.role==='off'?'peer':s.role
+   if(s.peerOnly)$('role').querySelector('[value=hub]').disabled=true
+   mode();first=false
+ }
+ $('members').hidden=s.role!=='hub'
+ $('wio').hidden=s.peerOnly||s.role==='peer'
+ $('board').textContent=s.usb?s.usb.path+' · '+(s.usb.configured?'已保存配网':'尚未配网')+' · '+['自动','仅 USB','仅 Wi-Fi'][s.usb.mode]+(s.usb.rtl?' · RTL '+s.usb.rtl:'')+(!s.device&&s.usb.stage?' · '+s.usb.stage:''):'请通过数据线连接双模固件设备'
+ const state=String(s.usb?.mode)
+ if(active!==state){active=state;$('mode').value=state==='undefined'?'0':state}
+ $('test').disabled=working||!!s.testing||!s.usb?.configured||s.usb.mode!==0||s.role!=='hub'
+ for(const id of ['switch','probe','save','clear'])$(id).disabled=working||!!s.testing||!s.usb||(id==='save'&&s.role!=='hub')
+ if(lastList!==JSON.stringify(s.peers)){
+   lastList=JSON.stringify(s.peers);$('list').replaceChildren()
+   for(const p of s.peers){
+     const row=document.createElement('div');row.className='row'
+     row.textContent=p.name+(p.online?' · 在线':' · 离线')
+     const b=document.createElement('button');b.textContent='撤销配对'
+     b.onclick=()=>{if(confirm('撤销 '+p.name+' 的配对？'))send({action:'revoke',id:p.id})}
+     row.append(b);$('list').append(row)
+   }
+ }
+}
+async function send(data){
+ if(working)return
+ working=true;$('message').textContent='正在处理…'
+ try{
+  const res=await fetch('/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+  if(!res.ok)throw Error()
+  const r=await res.json()
+  if(r.token){$('inviteCode').value=r.token;$('inviteBox').hidden=false}
+  $('message').textContent=data.operation==='save'?'设备已保存。请观察顶部的连接状态和回执。':'操作完成'
+ }catch{$('message').textContent='操作失败。请检查输入、电脑简称是否重复、USB 连接及设备配网状态。'}
+ finally{working=false;$('password').value='';$('token').value='';await refresh()}
+}
+$('apply').onclick=()=>send({action:'role',role:$('role').value,name:$('name').value,ip:$('ip').value,host:$('host').value.trim(),token:$('token').value.trim()})
+$('invite').onclick=()=>send({action:'invite',name:$('alias').value})
+$('hide').onclick=()=>{$('inviteCode').value='';$('inviteBox').hidden=true}
+$('test').onclick=()=>send({action:'usb',operation:'test'})
+$('probe').onclick=()=>send({action:'usb',operation:'probe'})
+$('switch').onclick=()=>send({action:'usb',operation:'mode',mode:+$('mode').value})
+$('clear').onclick=()=>{if(confirm('清除设备上的 Wi-Fi 密码和配对信息并切回 USB？'))send({action:'usb',operation:'clear',mode:1})}
+$('save').onclick=()=>send({action:'usb',operation:'save',mode:+$('mode').value,ssid:$('ssid').value,password:$('password').value,host:$('target').value.trim()})
+async function poll(){try{await refresh()}catch{$('status').textContent='本机服务已断开'}setTimeout(poll,1500)}
+poll()
+</script></html>
