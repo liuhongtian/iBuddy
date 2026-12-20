@@ -65,7 +65,7 @@ async function main(){
     const file=join(home,'.ibuddy/lan.json')
     if(peer&&existsSync(file)&&JSON.parse(readFileSync(file,'utf8')).role==='hub')throw Error('请先在原主机设置中关闭主电脑模式。')
     if(!peer)await import('serialport')
-    if(ours())await stop()
+    if(ours()){await stop();await sleep(500)}
     mkdirSync(root,{recursive:true,mode:0o700})
     writeFileSync(marker,role)
     cpSync(src,app,{recursive:true})

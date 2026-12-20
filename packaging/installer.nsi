@@ -17,12 +17,13 @@ SetCompressorDictSize 16
 !endif
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\iBuddy"
 Name "${TITLE}"
-OutFile "..\dist\iBuddy-${ROLE}-2.0.0-win-x64.exe"
+OutFile "..\dist\Windows\iBuddy-${ROLE}-${VERSION}-win-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\iBuddy"
-VIProductVersion "2.0.0.0"
+VIProductVersion "${VERSION}.0"
+VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "ProductName" "${TITLE}"
 VIAddVersionKey "FileDescription" "${TITLE} 安装程序"
-VIAddVersionKey "FileVersion" "2.0.0"
+VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "iBuddy"
 !define MUI_WELCOMEPAGE_TITLE "安装 ${TITLE}"
 !define MUI_WELCOMEPAGE_TEXT "${INTRO}$\r$\n$\r$\n内置 Node.js 运行环境。仅为当前用户安装。$\r$\n$\r$\n同一台电脑只需一个版本。若正在使用源码版，请先停止旧服务。"
@@ -58,12 +59,13 @@ Section "${TITLE} 和离线运行环境" Core
   SetOutPath "$INSTDIR"
   IfFileExists "$INSTDIR\iBuddy.exe" 0 +2
   ExecWait '"$INSTDIR\iBuddy.exe" stop'
+  Sleep 500
   File /r "..\.build\${ROLE}\*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   StrCmp $CheckOnly "1" done
   WriteRegStr HKCU "${KEY}" "DisplayName" "${TITLE}"
   WriteRegStr HKCU "${KEY}" "Role" "${ROLE}"
-  WriteRegStr HKCU "${KEY}" "DisplayVersion" "2.0.0"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\iBuddy.exe"
   WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
@@ -99,6 +101,7 @@ Section Uninstall
   ${GetOptions} $0 "/CHECK=" $CheckOnly
   StrCmp $CheckOnly "1" files
   ExecWait '"$INSTDIR\iBuddy.exe" stop'
+  Sleep 500
   nsExec::ExecToLog '"$INSTDIR\node.exe" "$INSTDIR\integrations\setup.mjs" --installer --remove'
   Pop $0
   Delete "$DESKTOP\${TITLE}.lnk"

@@ -1,4 +1,5 @@
 import {existsSync,readFileSync,writeFileSync,mkdirSync,copyFileSync,unlinkSync} from 'node:fs'
+import {createHash} from 'node:crypto'
 import {homedir} from 'node:os'
 import {join,dirname} from 'node:path'
 import {isDeepStrictEqual} from 'node:util'
@@ -49,8 +50,10 @@ for(const [path,name] of [['.pi/agent/extensions','ibuddy.ts'],['.config/opencod
   if(existingOnly&&!existsSync(dirname(join(root,path))))continue
   const file=join(root,path,name),src=readFileSync(join(here,name),'utf8')
   const marker=join(here,name+'.installed')
-  if(installer&&existsSync(file)&&!existsSync(marker))continue
-  if(existsSync(file)&&readFileSync(file,'utf8')!==src)throw Error('Existing extension differs: '+file)
+  const current=existsSync(file)?readFileSync(file,'utf8'):null
+  const legacy=!remove&&name==='ibuddy.js'&&current&&createHash('sha256').update(current.replaceAll('\r\n','\n')).digest('hex')==='777cf3399adbf75645b152fef0e803e37f9533214174128b0ef3b66a2bfa2ace'
+  if(installer&&current!==null&&!existsSync(marker)&&!legacy)continue
+  if(current!==null&&current!==src&&!legacy)throw Error('Existing extension differs: '+file)
   if(remove){if(existsSync(file))unlinkSync(file)}
   else {
     save(file,src)

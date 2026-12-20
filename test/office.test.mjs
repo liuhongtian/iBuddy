@@ -8,7 +8,7 @@ import {Office} from '../desktop/office.mjs'
 import {encode} from '../desktop/usb.mjs'
 import {normalize} from '../integrations/hook.mjs'
 import pi from '../integrations/ibuddy.ts'
-import {iBuddy} from '../integrations/ibuddy.js'
+import iBuddy from '../integrations/ibuddy.js'
 test('same-agent sessions, pages, alerts, selection, expiration',()=>{
  const o=new Office()
  for(let i=0;i<8;i++)o.event({agent:'codex',id:String(i),state:'code'})
@@ -55,7 +55,7 @@ test('Pi and OpenCode events',async t=>{
  const handlers={}
  pi({on:(k,f)=>handlers[k]=f})
  for(const k of ['agent_start','ui_prompt_start','agent_end','session_shutdown'])await handlers[k]({},{sessionManager:{getSessionId:()=>'1'}})
- const plugin=await iBuddy({directory:'C:/office'})
+ const plugin=await iBuddy.server({directory:'C:/office'})
  for(const type of ['session.status','permission.asked','permission.replied','session.idle'])await plugin.event({event:{type,properties:{sessionID:'2'}}})
  assert.deepEqual(seen.map(s=>s.state),['run','wait','done','close','run','wait','run','done'])
 })
@@ -88,4 +88,25 @@ test('coffee office, untextured wall, black bars and labels, cream keys, LCD byt
  assert.equal(color(57,44),0)
  assert.equal(color(133,38),0xac0b)
  assert.equal(color(116,41),0x7aa7)
+})
+
+test('OpenCode v2 default definition streams execution, forms and permissions, then disposes',async t=>{
+  const rows=[]
+  t.mock.method(globalThis,'fetch',async(_,req)=>{rows.push(JSON.parse(req.body));return {ok:true}})
+  assert.equal(iBuddy.id,'ibuddy')
+  let token,finish
+  const flushed=new Promise(resolve=>finish=resolve)
+  const dispose=await iBuddy.setup({directory:'C:/office',event:{async *subscribe({signal}){
+    token=signal
+    for(const type of ['session.created','session.execution.started','permission.asked','permission.replied','form.created','form.replied','session.execution.succeeded','session.execution.started','session.execution.failed','session.execution.interrupted','session.deleted']){
+      yield {type,data:type==='form.created'?{form:{sessionID:'s'}}:{sessionID:'s'}}
+    }
+    finish()
+    await new Promise(resolve=>signal.addEventListener('abort',resolve,{once:true}))
+  }}})
+  await flushed
+  await dispose()
+  assert.ok(token.aborted)
+  assert.deepEqual(rows.map(r=>r.state),['idle','run','wait','run','wait','run','done','run','error','idle','close'])
+  assert.ok(rows.every(r=>r.id==='s'&&r.project==='office'))
 })

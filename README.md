@@ -2,9 +2,15 @@
 
 ![模拟器示例](simulator/preview.png)
 
-Windows + Node.js 24 + Wio Terminal。电脑生成 160×120 像素画面，Wio 将每个像素放大为 2×2，在 320×240 屏幕上显示。支持 USB CDC、局域网 Wi-Fi 及多电脑汇总，无需云服务或模型密钥。
+Windows / macOS + Node.js 24 + Wio Terminal。电脑生成 160×120 像素画面，Wio 将每个像素放大为 2×2，在 320×240 屏幕上显示。支持 USB CDC、局域网 Wi-Fi 及多电脑汇总，无需云服务或模型密钥。
 
 [无线和多电脑使用指南](NETWORK.md) · [分机安装](PEER.md) · [本机连接设置](http://127.0.0.1:17321/network)
+
+## 系统托盘与菜单栏
+
+Windows 右键点击托盘机器人，双击进入办公室。macOS 点击菜单栏显示器图标，旁边数字表示等待会话数。菜单提供连接状态、会话统计、办公室、设备设置和退出。主机可切换蜂鸣器静音。退出会停止本机服务，关闭浏览器不会。设置 IBUDDY_NO_TRAY=1 可禁用菜单。
+
+应用版本由 package.json 的 version 统一提供。Windows 运行 node packaging/build.mjs 输出至 dist/Windows。Mac 用 clang -fobjc-arc -O2 -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 -framework Cocoa packaging/mac/Menu.m -o .build/iBuddyMenu 编译并执行 codesign -s - --force .build/iBuddyMenu，再在备齐依赖和运行时的打包机上运行 python packaging/mac/build.py 输出至 dist/macOS。
 
 ## 日常使用
 
@@ -24,7 +30,7 @@ Windows + Node.js 24 + Wio Terminal。电脑生成 160×120 像素画面，Wio �
 | Codex | ~/.codex/hooks.json | 在 CLI 输入 /hooks，核对并信任 iBuddy 的钩子。客户端可能要求重新加载。 |
 | Cursor | ~/.cursor/hooks.json | 使用 IDE 的 beforeSubmitPrompt、preToolUse、postToolUse、stop。不同模式可能缺失事件。 |
 | Pi | ~/.pi/agent/extensions/ibuddy.ts | 重启 Pi 或 /reload。监听任务、工具及交互事件。 |
-| OpenCode | ~/.config/opencode/plugins/ibuddy.js | 针对本机 1.x 插件事件开发，监听会话、授权和提问。 |
+| OpenCode | ~/.config/opencode/plugins/ibuddy.js | 支持 OpenCode 2.x 默认插件定义和事件订阅，保留旧版 server 入口。 |
 | WorkBuddy | ~/.workbuddy/settings.json | 实验性用户级 Hook，取决于该版本是否读取 settings 中的 hooks 并提供 session_id。尚未验证原生事件。 |
 
 钩子仅读取状态所需字段，发送会话标识、项目末级目录名、工具类别映射后的状态和智能体名称。管理和事件服务只监听 127.0.0.1:17321，数据存在内存中，无身份验证，本机其他进程也能读取状态或写入事件。不会自动授权、执行模型命令或转发原始提示词。工具执行日志、命令和文件内容不会发给显示设备。

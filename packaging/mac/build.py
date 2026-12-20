@@ -1,12 +1,13 @@
 from pathlib import Path
-import tarfile, zipfile, hashlib, struct, os
+import json, tarfile, zipfile, hashlib, struct, os
 os.chdir(Path(__file__).resolve().parents[2])
 dist=Path('dist/macOS')
 dist.mkdir(exist_ok=True,parents=True)
+release=json.loads(Path('package.json').read_text())['version']
 hashes=[]
 version='24.14.0'
 checks={'arm64':'a1a54f46a750d2523d628d924aab61758a51c9dad3e0238beb14141be9615dd3','x64':'f2879eb810e25993a0578e5d878930266fd2eafcffe9f2839b3d8db354d4879e'}
-files=['package.json','desktop/server.mjs','desktop/lan.mjs','desktop/office.mjs','desktop/usb.mjs','desktop/provision.mjs','desktop/codex-desktop.mjs','integrations/hook.mjs','integrations/ibuddy.js','integrations/ibuddy.ts','integrations/setup.mjs','simulator/art.mjs','simulator/index.html','simulator/network.html']
+files=['package.json','desktop/server.mjs','desktop/tray.mjs','desktop/lan.mjs','desktop/office.mjs','desktop/usb.mjs','desktop/provision.mjs','desktop/codex-desktop.mjs','integrations/hook.mjs','integrations/ibuddy.js','integrations/ibuddy.ts','integrations/setup.mjs','simulator/art.mjs','simulator/index.html','simulator/network.html']
 commands={'安装':'install','启动':'start','停止':'stop','接入智能体':'hooks','测试连接':'test','登录自启':'enable','取消自启':'disable','卸载':'remove'}
 for arch,expected in checks.items():
     name=f'node-v{version}-darwin-{arch}'
@@ -17,7 +18,7 @@ for arch,expected in checks.items():
         license=archive.extractfile(name+'/LICENSE').read()
     assert struct.unpack_from('<I',node,4)[0]=={'arm64':0x100000c,'x64':0x1000007}[arch]
     for role in ['Peer','Hub']:
-        title=f'iBuddy-{role}-2.1.0-macOS-{arch}'
+        title=f'iBuddy-{role}-{release}-macOS-{arch}'
         out=dist/(title+'.zip')
         with zipfile.ZipFile(out,'w') as z:
             def add(path,content,exe=False):
@@ -26,6 +27,7 @@ for arch,expected in checks.items():
                 entry.external_attr=(0o100755 if exe else 0o100644)<<16
                 z.writestr(entry,content,compress_type=zipfile.ZIP_DEFLATED,compresslevel=3)
             add('runtime/node',node,True)
+            add('runtime/iBuddyMenu',Path('.build/iBuddyMenu').read_bytes(),True)
             add('runtime/LICENSE-node.txt',license)
             add('runtime/role',role)
             add('runtime/manage.mjs',Path('packaging/mac/manage.mjs').read_bytes())

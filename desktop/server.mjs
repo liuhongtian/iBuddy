@@ -1,3 +1,4 @@
+import {launchTray} from './tray.mjs'
 import {createServer} from 'node:http'
 import {readFileSync} from 'node:fs'
 import {Office,agents} from './office.mjs'
@@ -61,5 +62,8 @@ createServer(async(req,res)=>{
     }catch{return end(400)}
   }
   end(404)
-}).listen(port,'127.0.0.1',()=>console.log('iBuddy http://127.0.0.1:'+port))
+}).listen(port,'127.0.0.1',()=>{
+  console.log('iBuddy http://127.0.0.1:'+port)
+  if(!demo)launchTray(office,device,lan,peerOnly)
+})
 
