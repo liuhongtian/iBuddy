@@ -62,12 +62,17 @@ export function snapshot(office){
 }
 export function merge(office,id,name,data){
   if(!Array.isArray(data)||data.length>128)throw Error('snapshot')
-  const keep=new Set(),now=Date.now()
+  const incoming=new Map(),now=Date.now()
   for(const item of data){
     const {agent,state,project}=item
     if(typeof project!=='undefined' && (typeof project!=='string'||project.length>40))throw Error('project')
     if(!agents.includes(agent)||!states.includes(state)||state==='close'||typeof item.id!=='string'||!/^[a-f0-9]{24}$/.test(item.id))throw Error('row')
     const key=agent+':remote:'+id+':'+item.id
+    incoming.set(key,item)
+  }
+  for(const [key,r] of office.sessions)if(r.remote===id&&!incoming.has(key))office.sessions.delete(key)
+  for(const [key,item] of incoming){
+    const {agent,state,project}=item
     const old=office.sessions.get(key)
     if(!old||old.state!==state||old.project!==project){
       if(!office.event({agent,id:key.slice(agent.length+1),project,state}))continue
@@ -77,9 +82,7 @@ export function merge(office,id,name,data){
     row.host=name
     row.start=now-Math.max(0,Number(item.age)||0)
     row.last=now-Math.max(0,Number(item.quiet)||0)
-    keep.add(key)
   }
-  for(const [key,r] of office.sessions)if(r.remote===id&&!keep.has(key))office.sessions.delete(key)
 }
 export function localAddresses(){
   return Object.entries(networkInterfaces()).flatMap(([nic,list])=>list.filter(i=>localIP(i.address)&&!i.internal).map(i=>({nic,ip:i.address})))

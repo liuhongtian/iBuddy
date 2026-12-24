@@ -5,15 +5,21 @@ export class Office {
   selected = null
   detail = false
   muted = false
-  next = 1
+  freeNumber(){
+    const used = new Set(Array.from(this.sessions.values(), row=>row.num))
+    let num = 1
+    while(used.has(num)) num++
+    return num
+  }
   alert = 0
   event({agent,id,state,project}, now=Date.now()){
     if(!agents.includes(agent)||!states.includes(state)||typeof id!=='string'||!id.trim()||id.length>256) return false
     const key = agent+':'+id
     const old = this.sessions.get(key)
     if(state==='close'){this.sessions.delete(key); return true}
+    if(!old) this.expire(now)
     if(!old && this.sessions.size>=128) return false
-    const row = old ?? {agent,key,num:this.next++,start:now}
+    const row = old ?? {agent,key,num:this.freeNumber(),start:now}
     if(['idle','done','error','lost'].includes(row.state) && !['idle','done','error','lost'].includes(state)) row.start=now
     if(row.state!==state && ['wait','error','done'].includes(state)){
       this.alert = this.muted ? 0 : ({done:1,wait:2,error:3})[state]
@@ -24,12 +30,15 @@ export class Office {
     this.sessions.set(key,row)
     return true
   }
-  view(now=Date.now()){
+  expire(now){
     for(const [key,row] of this.sessions){
       const age=now-row.last
       if(age>900000 && ['idle','done','error','lost'].includes(row.state)) this.sessions.delete(key)
       else if(age>1800000) Object.assign(row,{state:'lost',last:now})
     }
+  }
+  view(now=Date.now()){
+    this.expire(now)
     const rows=[...this.sessions.values()].map(r=>this.host&&!r.remote?{...r,host:this.host}:r)
     const index=Math.max(0,rows.findIndex(r=>r.key===this.selected))
     this.selected=rows[index]?.key

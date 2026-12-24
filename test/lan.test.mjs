@@ -3,11 +3,23 @@ import assert from 'node:assert/strict'
 import tls from 'node:tls'
 import {setTimeout as wait} from 'node:timers/promises'
 import {Office} from '../desktop/office.mjs'
-import {network,pack} from '../desktop/lan.mjs'
+import {network,pack,merge} from '../desktop/lan.mjs'
 import {configPacket} from '../desktop/provision.mjs'
 import {encode} from '../desktop/usb.mjs'
 import {randomBytes} from 'node:crypto'
 const noop=()=>({})
+test('peer replacement immediately reuses its released number at capacity',()=>{
+ const o=new Office()
+ const row=i=>({agent:'codex',id:String(i).padStart(24,'0'),state:'run'})
+ o.event({agent:'pi',id:'local',state:'run'})
+ const data=Array.from({length:127},(_,i)=>row(i))
+ merge(o,'mac','MAC',data)
+ merge(o,'mac','MAC',[row(128),...data.slice(1)])
+ const rows=o.view().rows
+ assert.equal(rows.length,128)
+ assert.equal(rows.at(-1).num,2)
+ assert.equal(new Set(rows.map(r=>r.num)).size,128)
+})
 const key=()=>randomBytes(16).toString('hex')
 async function until(f){
   for(let i=0;i<140;i++){if(f())return;await wait(50)}

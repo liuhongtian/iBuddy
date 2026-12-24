@@ -9,6 +9,21 @@ import {encode} from '../desktop/usb.mjs'
 import {normalize} from '../integrations/hook.mjs'
 import pi from '../integrations/ibuddy.ts'
 import iBuddy from '../integrations/ibuddy.js'
+test('reuse lowest closed or expired number without renumbering other pages',()=>{
+ const o=new Office()
+ const send=(id,state,now=0)=>o.event({agent:'pi',id:String(id),state},now)
+ for(let i=1;i<=7;i++)send(i,i===3?'done':'run')
+ send(5,'close')
+ send(2,'close')
+ for(let i=0;i<500;i++){
+   send('temp','run')
+   assert.equal(o.sessions.get('pi:temp').num,2)
+   send('temp','close')
+ }
+ send(8,'run')
+ send(9,'run',900001)
+ assert.deepEqual(o.view(900001).rows.map(r=>r.num),[1,4,6,7,2,3])
+})
 test('same-agent sessions, pages, alerts, selection, expiration',()=>{
  const o=new Office()
  for(let i=0;i<8;i++)o.event({agent:'codex',id:String(i),state:'code'})
