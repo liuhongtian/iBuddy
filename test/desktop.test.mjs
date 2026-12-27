@@ -1,11 +1,36 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,writeFileSync,appendFileSync,rmSync} from 'node:fs'
+import {mkdtempSync,writeFileSync,appendFileSync,rmSync,utimesSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {Office} from '../desktop/office.mjs'
 import {normalize} from '../integrations/hook.mjs'
 import {desktopScanner} from '../desktop/codex-desktop.mjs'
+
+test('stale Windows mtime permits recovery and subsequent appended events',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'ibuddy-stale-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const office=new Office(),scan=desktopScanner(office,dir)
+  const old=new Date(Date.now()-7200000)
+  const event=(type,time)=>JSON.stringify({timestamp:time,type:'event_msg',payload:{type}})+'\n'
+  function create(id,time){
+    const path=join(dir,'rollout-'+id+'.jsonl')
+    const payload={id,originator:'Codex Desktop',source:'vscode',thread_source:'user'}
+    writeFileSync(path,JSON.stringify({type:'session_meta',payload})+'\n'+event('task_started',time))
+    utimesSync(path,old,old)
+    return path
+  }
+  const active=create('active',new Date(Date.now()-10000))
+  const dormant=create('dormant',old)
+  await scan()
+  assert.deepEqual(office.view().rows.map(r=>r.state),['run'])
+  for(const [path,type] of [[active,'task_complete'],[dormant,'task_started']]){
+    appendFileSync(path,event(type,new Date()))
+    utimesSync(path,old,old)
+  }
+  await scan()
+  assert.deepEqual(office.view().rows.map(r=>r.state).sort(),['done','run'])
+})
 
 test('Desktop recovers user sessions, ignores guardian and previous completions, merges hooks',async t=>{
   const dir=mkdtempSync(join(tmpdir(),'ibuddy-desktop-'))

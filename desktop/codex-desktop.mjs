@@ -36,6 +36,19 @@ function consume(cursor,bytes){
   return last
 }
 
+// Windows can keep mtime unchanged until Codex closes the writer. Only skip
+// history when the last complete record itself predates the recovery window.
+async function oldTail(file,size,cutoff){
+  const length=Math.min(size,65536)
+  const tail=Buffer.allocUnsafe(length)
+  const {bytesRead}=await file.read(tail,0,length,size-length)
+  if(bytesRead!==length||tail[length-1]!==10||length<2)return false
+  const start=tail.lastIndexOf(10,length-2)+1
+  if(!start&&size>length)return false
+  const time=tail.toString('latin1',start,start+64).match(/^\{"timestamp":"([^"]+)"/)?.[1]
+  return Date.parse(time)<cutoff
+}
+
 export function desktopScanner(office,root=join(process.env.CODEX_HOME||join(homedir(),'.codex'),'sessions')){
   const cursors=new Map()
   const started=Date.now()
@@ -47,7 +60,7 @@ export function desktopScanner(office,root=join(process.env.CODEX_HOME||join(hom
       const path=join(entry.parentPath,entry.name)
       try{
         const {mtimeMs,size}=await stat(path)
-        if(!size||Date.now()-mtimeMs>horizon)continue
+        if(!size)continue
         active.add(path)
         let cursor=cursors.get(path)
         if(cursor?.ignored||cursor?.offset===size)continue
@@ -62,6 +75,7 @@ export function desktopScanner(office,root=join(process.env.CODEX_HOME||join(hom
               continue
             }
             cursor={data,offset:0,prefix:''}
+            if(mtimeMs<started-horizon && await oldTail(file,size,started-horizon))cursor.offset=size
             cursors.set(path,cursor)
           }
           const buffer=Buffer.allocUnsafe(65536)
